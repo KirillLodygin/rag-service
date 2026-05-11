@@ -1,0 +1,52 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: rag_redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rag-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rag_api
+    ports:
+      - "8001:8000"
+    environment:
+      - PYTHONPATH=/app
+      - RAG_DOCUMENTS_PATH=/app/sample_documents.jsonl
+      - RAG_STORAGE_DIR=/app/rag_storage
+      - RAG_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2
+      - REDIS_URL=redis://redis:6379/0
+    volumes:
+      - rag_data:/app/rag_storage
+      - ./uploads:/app/uploads
+      - ./sample_documents.jsonl:/app/sample_documents.jsonl
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  redis_data:
+    driver: local
+  rag_data:
+    driver: local
+
+networks:
+  default:
+    name: rag_network
